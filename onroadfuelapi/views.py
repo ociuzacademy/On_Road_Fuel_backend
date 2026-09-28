@@ -303,3 +303,97 @@ def get_nearby_locations(request):
     fuel_locations.sort(key=lambda x: x["distance_km"])
 
     return JsonResponse({"fuel_locations": fuel_locations})
+
+
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from rest_framework import status
+from .ai_service import predict_fuel_consumption
+
+
+@api_view(['POST'])
+def ai_fuel_prediction(request):
+    required_fields = [
+        "model_year",
+        "make",
+        "model",
+        "vehicle_class",
+        "engine_size",
+        "cylinders",
+        "transmission",
+        "fuel_type",
+        "distance_km",
+        "fuel_price"
+    ]
+
+    missing = [
+        field for field in required_fields
+        if field not in request.data
+    ]
+
+    if missing:
+        return Response(
+            {
+                "status": "error",
+                "message": "Missing required fields",
+                "fields": missing
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    try:
+        vehicle = {
+            "model_year": int(request.data["model_year"]),
+            "make": str(request.data["make"]),
+            "model": str(request.data["model"]),
+            "vehicle_class": str(request.data["vehicle_class"]),
+            "engine_size": float(request.data["engine_size"]),
+            "cylinders": int(request.data["cylinders"]),
+            "transmission": str(request.data["transmission"]),
+            "fuel_type": str(request.data["fuel_type"]),
+        }
+
+        distance = float(request.data["distance_km"])
+        price = float(request.data["fuel_price"])
+
+        if (
+            vehicle["model_year"] < 1900
+            or vehicle["engine_size"] <= 0
+            or vehicle["cylinders"] <= 0
+            or distance <= 0
+            or price < 0
+        ):
+            raise ValueError("Invalid numeric values")
+
+        consumption = predict_fuel_consumption(vehicle)
+
+        litres = consumption * distance / 100
+        cost = litres * price
+
+        return Response({
+            "status": "success",
+            "prediction": {
+                "consumption_l_per_100km": consumption,
+                "distance_km": distance,
+                "estimated_litres": round(litres, 2),
+                "fuel_price_per_litre": price,
+                "estimated_cost": round(cost, 2)
+            }
+        })
+
+    except (ValueError, TypeError, KeyError):
+        return Response(
+            {
+                "status": "error",
+                "message": "Invalid vehicle or journey details"
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    except Exception:
+        return Response(
+            {
+                "status": "error",
+                "message": "Prediction service is temporarily unavailable"
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )

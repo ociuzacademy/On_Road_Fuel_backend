@@ -18,5 +18,6 @@ urlpatterns = [
     path('order_list/',views.order_list),
     path('get_usr_order/',views.get_usr_order),
     path('delivery_status/',views.delivery_status),
+    path('ai_fuel_prediction/',views.ai_fuel_prediction,name='ai_fuel_prediction'),
     # path('dlvry_cmpltd/',views.dlvry_cmpltd)
 ]
